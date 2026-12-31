@@ -25,6 +25,8 @@ class Settings:
     llm_provider: str | None
     openai_llm_model: str | None
     ollama_model: str | None
+    ollama_url: str
+    persona: str
     project_root: Path
     tts_playback_volume: float | None
 
@@ -45,9 +47,11 @@ def load_settings(dotenv_path: str | Path = ".env") -> Settings:
         openai_api_key=get_env("OPENAI_API_KEY"),
         openai_stt_model=get_env("OPENAI_STT_MODEL"),
         local_whisper_model=get_env("LOCAL_WHISPER_MODEL"),
-        llm_provider=(get_env("LLM_PROVIDER") or "local").lower(),
+        llm_provider=(get_env("LLM_PROVIDER") or "ollama").lower(),
         openai_llm_model=get_env("OPENAI_LLM_MODEL"),
         ollama_model=get_env("OLLAMA_MODEL"),
+        ollama_url=(get_env("OLLAMA_URL") or "http://localhost:11434").rstrip("/"),
+        persona=(get_env("COHOST_PERSONA") or "leviathan").lower(),
         project_root=Path(project_root),
         tts_playback_volume=_optional_float(get_env("TTS_PLAYBACK_VOLUME")),
     )

@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict
+
+from .state import write_json
 
 
 def write_context(path: str | Path, url: str | None = None, selection: str | None = None) -> Path:
@@ -12,10 +14,7 @@ def write_context(path: str | Path, url: str | None = None, selection: str | Non
         "selection": selection or "",
         "ts": time.time(),
     }
-    out_path = Path(path)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    return out_path
+    return write_json(path, payload)
 
 
 def read_context(path: str | Path) -> Dict[str, Any]:

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice co-host demo</title>
+<style>
+:root { --ink: #eaf6fb; --soft: #a3c1d0; --deep: #081a26; --panel: #0f2a3a; --line: #22475c; --hot: #35d0ba; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--deep); color: var(--ink); font: 16px/1.5 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1160px; margin: auto; padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
+header { grid-column: 1 / -1; } h1 { margin: 0; font-size: 24px; } h2 { margin: 0 0 8px; font-size: 16px; } p { margin: 4px 0; }
+.soft { color: var(--soft); } .small { font-size: 14px; }
+iframe { display: block; width: 100%; height: min(56vh, 460px); border: 0; border-radius: 14px; background: radial-gradient(120% 90% at 50% 0, #2b7a9b, #0f3c57 55%, #08202f); }
+form { display: flex; gap: 8px; margin-top: 12px; }
+input[type=text] { flex: 1; min-width: 0; }
+input[type=text], button { font: inherit; color: inherit; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+button { cursor: pointer; } button:disabled { opacity: .5; cursor: default; }
+button.main { background: var(--hot); border-color: var(--hot); color: #06231f; font-weight: 700; }
+:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+#cast button { display: block; width: 100%; text-align: left; margin-top: 8px; background: transparent; }
+#cast button[aria-pressed=true] { border-color: var(--hot); box-shadow: inset 4px 0 var(--hot); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#log { list-style: none; margin: 12px 0 0; padding: 0; } #log li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#note { min-height: 1.5em; color: #ffd166; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 12px; } iframe { height: 380px; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Voice co-host demo</h1><p class="soft" id="engine"></p></header>
+  <div>
+    <iframe src="/?source" title="Co-host overlay"></iframe>
+    <form id="say"><input type="text" id="line" maxlength="500" placeholder="Say something to your co-host" aria-label="Your line" autocomplete="off" required><button class="main">Say it</button></form>
+    <p id="note" class="small" role="status"></p>
+    <h2>What was said</h2><ol id="log"></ol>
+  </div>
+  <div>
+    <section><h2>Who's co-hosting</h2><div id="cast"></div></section>
+    <section><h2>Game events</h2><p class="small soft">These go through the same endpoint a real game uses.</p>
+      <div class="row"><button data-event="out">Team eliminated</button><button data-event="win">We have a winner</button></div></section>
+    <section><label><input type="checkbox" id="voice"> Read replies aloud</label><p class="small soft">Uses your browser's built-in voice, not ElevenLabs.</p></section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id), TEAMS = ["Harbor Rats", "Neon Otters", "Lantern Club", "The Undertow", "Salt Wizards"];
+let info = null, busy = false;
+function el(tag, text, cls) { const n = document.createElement(tag); n.textContent = text; if (cls) n.className = cls; return n; }
+async function post(path, body) {
+  $("note").textContent = "";
+  try {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) $("note").textContent = (await r.json()).error + ".";
+    return r.ok;
+  } catch { $("note").textContent = "The demo server isn't answering. Is it still running?"; return false; }
+}
+async function load() {
+  info = await (await fetch("/demo/info")).json();
+  $("engine").textContent = info.provider === "demo" ? "Demo mode. Replies are canned lines written ahead of time, not AI." : `Replies come from ${info.provider}. If it fails, a canned line is used and labelled.`;
+  $("cast").replaceChildren(...info.personas.map(p => {
+    const b = el("button", ""); b.append(el("b", p.name), el("div", p.tagline, "small soft"));
+    b.setAttribute("aria-pressed", p.key === info.persona); b.disabled = busy;
+    b.onclick = async () => { await post("/demo/persona", { persona: p.key }); load(); }; return b;
+  }));
+  $("log").replaceChildren(...info.history.slice().reverse().map(h => {
+    const li = el("li", ""); li.append(el("div", h.heard ? `You: ${h.heard}` : "Game event", "small soft"), el("div", `${h.persona}: ${h.text}`), el("div", h.source === "canned" ? "Canned line" : `From ${h.source}`, "small soft")); return li;
+  }));
+}
+$("say").onsubmit = async e => { e.preventDefault(); if (await post("/demo/say", { text: $("line").value })) $("line").value = ""; };
+document.querySelectorAll("[data-event]").forEach(b => b.onclick = () => {
+  const team = TEAMS[Math.floor(Math.random() * TEAMS.length)], event_id = "demo-" + Date.now();
+  post("/gamestate", b.dataset.event === "out" ? { event: `${team} eliminated`, event_id } : { event: "match over", event_id, winner: { name: team, reason: "last team standing" } });
+});
+addEventListener("message", ({ data, origin }) => {
+  if (origin !== location.origin || !data.mode) return;
+  busy = data.mode !== "clear"; load();
+  if (data.mode === "speak" && $("voice").checked && window.speechSynthesis) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(data.text)); }
+});
+load();
+</script>
+</body>
+</html>

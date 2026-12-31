@@ -1,122 +1,82 @@
-# Leviathan STT-TTS Brain
+# Leviathan voice co-host
 
-Leviathan is a streamer co-host pipeline that listens to push-to-talk audio, transcribes it, generates a short reply from a chosen LLM backend, speaks it via ElevenLabs, and drives a browser overlay with speech or thinking bubbles. It can also watch for game-state events and announce eliminations or winners.
+A co-host for livestreams. Hold a key and talk: it transcribes you, gets a short reply from an AI model, says it out loud, and an animated character acts it out on a browser overlay. It also calls eliminations and wins from a game.
 
-## Purpose
+![Demo page with Fizz the jellyfish answering](docs/demo.png)
 
-Provide a local-first, real-time voice loop for livestreams: quick human input, fast AI response, audible output, and an on-screen overlay that keeps the audience in the loop.
+## Try the demo
 
-## Scope
+You need Python 3.11 or later. There is nothing to install.
 
-In scope:
-- Single-operator, local execution (desktop CLI + local overlay server).
-- Push-to-talk STT, LLM response, and ElevenLabs TTS playback.
-- Browser overlay (OBS/Streamlabs friendly) driven by JSON state.
-- Optional clipboard context capture and gamestate announcements.
-
-Out of scope (current state):
-- Multi-user sessions, remote control, or persistent conversation memory.
-- Fully featured intent routing (commands are stubs).
-- Turn-by-turn chat UI beyond the overlay bubble.
-
-## Project Structure
-
-- `cli.py` - Orchestrates STT -> LLM -> TTS, overlay updates, and gamestate watch loop.
-- `leviathan_brain/` - LLM backend selection (Ollama, OpenAI, or persona fallback).
-- `stt/` - Push-to-talk recording and transcription (OpenAI Whisper or local whisper).
-- `tts/` - ElevenLabs client + audio playback helpers.
-- `overlay/` - Overlay state, browser server, static UI, and gamestate/context stores.
-- `config/` - Logging and .env-based settings.
-
-## How It Works
-
-1) CLI starts the overlay server and watchers.
-2) Push-to-talk capture records audio into WAV bytes.
-3) STT runs locally (or OpenAI Whisper if wired in) to obtain a transcript.
-4) Leviathan Brain selects an LLM backend (Ollama, OpenAI, or persona fallback).
-5) ElevenLabs synthesizes speech; ffplay streams audio when available.
-6) Overlay state is updated so the browser overlay animates the response.
-
-## Quick Start
-
-### 1) Install dependencies
-
-Required for the CLI:
 ```bash
-pip install keyboard
+python cli.py --demo
 ```
 
-Recommended for push-to-talk recording:
+Type to the co-host, switch characters and trigger game events at http://127.0.0.1:5005/demo.
+
+Demo mode uses canned lines written ahead of time, not AI, and labels them that way. To type to a real model on the same page, add `--provider ollama` or `--provider openai`.
+
+## The cast
+
+| Character | Personality |
+| --- | --- |
+| Leviathan | The headliner. Quick and sharp |
+| Fizz | A jellyfish made of pure hype |
+| Marlow | A deadpan anglerfish |
+| Tally | An octopus who keeps score of everything |
+
+Pick one with `--persona marlow` or `COHOST_PERSONA`. Each is a prompt, a few canned lines and an SVG drawing. To add one, edit `leviathan_brain/personas.py` and `overlay/static/index.html`.
+
+## Use it live
+
 ```bash
-pip install sounddevice numpy
-```
-
-Optional (only if you use these features):
-```bash
-pip install openai-whisper pillow
-```
-
-System tools:
-- `ffmpeg` and `ffplay` on PATH for audio playback and local Whisper.
-
-### 2) Configure `.env`
-
-Create a `.env` file in the repo root:
-```dotenv
-ELEVENLABS_API_KEY=your_key
-ELEVENLABS_VOICE_ID=your_voice_id
-OPENAI_API_KEY=your_openai_key
-LLM_PROVIDER=ollama   # or "openai" or "local"
-OLLAMA_MODEL=llama3:8b
-OPENAI_LLM_MODEL=gpt-4o-mini
-LOCAL_WHISPER_MODEL=base
-TTS_PLAYBACK_VOLUME=0.6
-LOG_LEVEL=INFO
-```
-
-### 3) Run
-
-Start the full pipeline:
-```bash
+pip install -r requirements.txt   # microphone and local Whisper
+cp .env.example .env              # then choose a model and add keys
 python cli.py
 ```
 
-Speak a direct line:
+You also need `ffmpeg` and `ffplay` on your PATH. Hold Ctrl to talk and release to send. In OBS, add http://127.0.0.1:5005 as a browser source. The original parchment overlay is at `/classic.html`.
+
+A game announces events by posting to the overlay server:
+
 ```bash
-python cli.py --say "Leviathan, announce the victory."
+curl -X POST http://127.0.0.1:5005/gamestate -d '{"event": "Harbor Rats eliminated", "event_id": "match1-3"}'
 ```
 
-Enable streaming TTS:
+Add `"winner": {"name": "...", "reason": "..."}` for a victory call. Run `python cli.py --help` for the other options.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Push to talk] --> B[Whisper] --> D[CoHost turn]
+  C[Demo page] --> D
+  G[Game events] --> D
+  D --> E[Ollama, OpenAI or canned line]
+  D --> F[ElevenLabs voice]
+  D --> H[state.json] --> I[Browser overlay]
+```
+
+- `cohost.py` runs one turn at a time, so a game call never talks over a reply.
+- If the model fails, a canned line is used and the log says so. If speech fails, the text still shows. The stream keeps going either way.
+- The server refuses requests from other websites. Captured context can contain clipboard text, so an open browser tab must not be able to read it.
+- The core uses only the Python standard library.
+
+## Tests
+
 ```bash
-python cli.py --stream
+pip install -r requirements-dev.txt
+pytest
 ```
 
-Open the overlay in a browser or OBS:
-```
-http://127.0.0.1:5005
-```
+They need no microphone, key or model. The Ollama and OpenAI requests run against a local stand-in.
 
-## CLI Flags (Key Options)
+## Limits
 
-- `--say`: Feed text to Leviathan for speech.
-- `--stream`: Stream TTS playback.
-- `--use-context`: Include latest browser/clipboard context if available.
-- `--capture-clipboard-hotkey`: Hotkey to capture clipboard + window title.
-- `--overlay-path`: Path to overlay JSON state (default `overlay/state.json`).
-- `--overlay-mode`: `speak` or `think`.
-- `--overlay-font-size`: Bubble text size.
-- `--overlay-host`, `--overlay-port`: Overlay server bind address.
+- After the latest cleanup, only demo mode and the tests have been run. Microphone recording, Whisper, ElevenLabs playback, and live Ollama and OpenAI calls have not been rechecked.
+- It has no memory. Each reply sees only the current line and any captured context.
+- One reply per turn, with no tools or actions.
+- It is built for one person on their own computer. The server has no sign-in, so don't put it on the internet.
+- Capturing the window title works on Windows only. On Linux, the `keyboard` package needs root.
 
-## Gamestate Announcements
-
-The overlay server accepts POSTs at `/gamestate` and appends to `overlay/gamestate.log`. The CLI watches that log and announces new events. It looks for:
-- `event` or `event_id` for de-duplication and announcements.
-- Optional `winner` object with `name` and `reason` for victory calls.
-
-## Notes and Limitations
-
-- The CLI imports `keyboard` at startup; install it even if you do not use hotkeys.
-- Active window title capture uses Windows APIs via `ctypes`.
-- Without `ffplay`, audio is written to a temp file and must be played manually.
-- Command routing in `commands/` is placeholder logic.
-
+Cleaned up with Claude.

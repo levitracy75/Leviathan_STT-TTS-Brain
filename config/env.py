@@ -18,14 +18,15 @@ def load_env(dotenv_path: str | Path = ".env") -> None:
     if not path.exists():
         return
 
-    for raw_line in path.read_text().splitlines():
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
         key = key.strip()
         value = value.strip().strip("\"'")
-        os.environ.setdefault(key, value)
+        if value:  # "KEY=" with nothing after it means "not set"
+            os.environ.setdefault(key, value)
 
 
 def get_env(key: str, default: Optional[str] = None, required: bool = False) -> Optional[str]:

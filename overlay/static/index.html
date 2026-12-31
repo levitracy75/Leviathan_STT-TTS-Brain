@@ -1,175 +1,123 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leviathan Overlay</title>
-  <style>
-    :root {
-      --text: #1b140a;
-      --shadow: rgba(0,0,0,0.35);
-    }
-    html, body {
-      margin: 0; padding: 0; overflow: hidden;
-      width: 100vw; height: 100vh;
-      background: transparent;
-      font-family: "Segoe UI", Arial, sans-serif;
-    }
-    #container {
-      position: fixed;
-      inset: 0;
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      pointer-events: none;
-      padding-bottom: 12px;
-    }
-    #box {
-      position: relative;
-      width: min(80vw, 1200px);
-      aspect-ratio: 1536 / 1024;
-      background: url("./LeviathanChat.png") center/contain no-repeat;
-      box-shadow: 0 16px 40px var(--shadow);
-      opacity: 1;
-      transform: translateY(8px) scale(0.99);
-      transform-origin: center bottom;
-      transition: transform 0.25s ease;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 8%;
-    }
-    #box.visible {
-      transform: translateY(0) scale(1);
-    }
-    .text {
-      color: var(--text);
-      text-align: center;
-      white-space: pre-wrap;
-      word-break: break-word;
-      line-height: 1.3;
-      width: 100%;
-      font-weight: 600;
-      text-shadow: 0 2px 6px rgba(0,0,0,0.2);
-    }
-    .thinking-bar {
-      position: absolute;
-      bottom: 12px;
-      left: 50%;
-      transform: translateX(-50%);
-      font-size: 24px;
-      letter-spacing: 2px;
-      color: var(--text);
-      opacity: 0;
-      transition: opacity 0.2s ease;
-    }
-    #box.think .thinking-bar { opacity: 1; }
-    .hidden { display: none; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Co-host overlay</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
+#stage { position: fixed; inset: 0; display: flex; align-items: flex-end; gap: 2vw; padding: 2vh 3vw; box-sizing: border-box; }
+#actor { flex: none; width: min(38vw, 62vh); position: relative; }
+#actor svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 8px 14px rgba(0,0,0,.35)); }
+#bubble { position: relative; max-width: min(56vw, 900px); margin-bottom: 14vh; padding: .8em 1.1em; background: #fffdf6; color: #14202b; border: 4px solid var(--accent); border-radius: 1.1em; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; opacity: 0; transform: translateY(14px) scale(.94); transform-origin: left bottom; transition: opacity .18s, transform .25s cubic-bezier(.3,1.6,.5,1); }
+#bubble::before { content: ""; position: absolute; left: -19px; bottom: 1.1em; border: 10px solid transparent; border-right-color: var(--accent); border-left: 0; border-right-width: 16px; }
+.think #bubble, .speak #bubble { opacity: 1; transform: none; }
+.think #bubble { border-style: dashed; }
+#tag { position: absolute; right: 1em; bottom: -1.05em; padding: .15em .7em; border-radius: 1em; background: var(--accent); color: #0b1620; font-size: 14px; }
+#tag:empty { display: none; }
+.dot { display: inline-block; width: .45em; height: .45em; margin: 0 .12em; border-radius: 50%; background: #14202b; animation: hop 1s infinite; }
+.dot:nth-child(2) { animation-delay: .15s } .dot:nth-child(3) { animation-delay: .3s }
+
+/* Every character uses the same class names, so one set of rules animates all four. */
+.body { transform-origin: 100px 190px; animation: sway 4s ease-in-out infinite; }
+.limb { transform-box: fill-box; transform-origin: top center; animation: drift 3s ease-in-out infinite; }
+.limb:nth-of-type(even) { animation-delay: -1.5s; }
+.eyes { transform-box: fill-box; transform-origin: center; animation: blink 5s infinite; }
+.pupils { transition: transform .3s; }
+.mouth { transform-box: fill-box; transform-origin: center; transform: scaleY(.18); }
+.glow { transition: opacity .3s; opacity: .45; }
+.rings circle { fill: none; stroke: var(--accent); stroke-width: 4; opacity: 0; transform-origin: 100px 90px; }
+.bubbles circle { fill: none; stroke: #d9f4ff; stroke-width: 3; opacity: 0; }
+.listen .body { animation: lean .5s forwards; }
+.listen .rings circle { animation: ring 1.4s infinite; } .listen .rings circle:nth-child(2) { animation-delay: .7s; }
+.listen .eyes { animation: none; transform: scale(1.12); }
+.think .pupils { transform: translate(3px, -6px); }
+.think .glow { opacity: 1; animation: flicker .7s infinite alternate; }
+.think .bubbles circle { animation: rise 1.8s infinite; } .think .bubbles circle:nth-child(2) { animation-delay: .6s; } .think .bubbles circle:nth-child(3) { animation-delay: 1.2s; }
+.speak .mouth { animation: talk .28s infinite alternate; }
+.speak .body { animation: bounce .56s infinite alternate ease-in-out; }
+.speak .glow { opacity: .9; }
+@keyframes sway { 50% { transform: rotate(2.5deg) translateY(-3px); } 0%, 100% { transform: rotate(-2.5deg); } }
+@keyframes lean { to { transform: rotate(7deg) scale(1.04); } }
+@keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-6px) scale(1.02, .99); } }
+@keyframes drift { 50% { transform: rotate(7deg) scaleY(1.06); } 0%, 100% { transform: rotate(-7deg); } }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.08); } }
+@keyframes talk { from { transform: scaleY(.2); } to { transform: scaleY(1); } }
+@keyframes ring { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.25); opacity: 0; } }
+@keyframes rise { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-50px); opacity: 0; } }
+@keyframes flicker { from { opacity: .6; } to { opacity: 1; } }
+@keyframes hop { 40% { transform: translateY(-.35em); } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } .speak .mouth { transform: scaleY(.7); } }
+@media (max-aspect-ratio: 1/1) { #stage { flex-direction: column-reverse; align-items: center; justify-content: flex-start; } #actor { width: min(60vw, 46vh); } #bubble { max-width: 86vw; margin: 0; } #bubble::before { left: 50%; bottom: -16px; border: 10px solid transparent; border-top: 16px solid var(--accent); border-bottom: 0; } }
+</style>
 </head>
 <body>
-  <div id="container">
-    <div id="box" class="">
-      <div id="text" class="text"></div>
-      <div id="thinkbar" class="thinking-bar hidden">...</div>
-    </div>
-  </div>
+<div id="stage" class="clear">
+  <div id="actor"></div>
+  <div id="bubble"><span id="text"></span><span id="tag"></span></div>
+</div>
+<script>
+// Original characters, drawn for this project.
+const FX = '<g class="rings"><circle cx="100" cy="90" r="88"/><circle cx="100" cy="90" r="88"/></g><g class="bubbles"><circle cx="164" cy="60" r="7"/><circle cx="178" cy="50" r="5"/><circle cx="156" cy="40" r="4"/></g>';
+const eyes = (x1, x2, y, r, p = r * .5) => `<g class="eyes"><circle cx="${x1}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x2}" cy="${y}" r="${r}" fill="#fff"/><g class="pupils" fill="#101822"><circle cx="${x1 + 1}" cy="${y + 1}" r="${p}"/><circle cx="${x2 + 1}" cy="${y + 1}" r="${p}"/></g></g>`;
+const mouth = (x, y, rx, ry) => `<g class="mouth"><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#3a0f1d"/><ellipse cx="${x}" cy="${y + ry * .45}" rx="${rx * .6}" ry="${ry * .4}" fill="#f4838f"/></g>`;
+const CAST = {
+  leviathan: { accent: "#35d0ba", svg: `
+    <path d="M58 198 C40 160 150 160 118 112" fill="none" stroke="#14746f" stroke-width="46" stroke-linecap="round"/>
+    <path d="M66 198 C54 168 150 160 112 116" fill="none" stroke="#a7f0d8" stroke-width="13" stroke-dasharray="5 7"/>
+    <path class="limb" d="M50 74 L18 52 L30 84 L14 98 L46 104 Z" fill="#35d0ba"/><path class="limb" d="M150 74 L182 52 L170 84 L186 98 L154 104 Z" fill="#35d0ba"/>
+    <path d="M76 42 L64 8 L92 34 Z M124 42 L136 8 L108 34 Z" fill="#f2c14e"/>
+    <path d="M100 30 C140 30 158 58 152 86 C148 114 124 126 100 126 C76 126 52 114 48 86 C42 58 60 30 100 30 Z" fill="#1b998b"/>
+    <path d="M66 92 C74 118 126 118 134 92 C122 100 78 100 66 92 Z" fill="#a7f0d8"/>
+    ${eyes(78, 122, 68, 13)}<path d="M62 54 L90 60 M138 54 L110 60" stroke="#0d4f4b" stroke-width="6" stroke-linecap="round"/>${mouth(100, 103, 19, 11)}` },
+  fizz: { accent: "#ff8ad1", svg: `
+    ${[60, 80, 100, 120, 140].map((x, i) => `<path class="limb" d="M${x} 112 q${i % 2 ? 14 : -14} 22 0 42 t0 ${34 + i % 3 * 8}" fill="none" stroke="${i % 2 ? "#ffc2e8" : "#c77dff"}" stroke-width="9" stroke-linecap="round"/>`).join("")}
+    <path d="M32 108 C28 44 66 18 100 18 C134 18 172 44 168 108 C158 122 148 104 136 116 C124 126 112 106 100 118 C88 106 76 126 64 116 C52 104 42 122 32 108 Z" fill="#ff8ad1"/>
+    <path class="glow" d="M54 60 C60 38 80 30 96 30 C78 40 66 52 62 70 Z" fill="#fff"/>
+    ${eyes(76, 124, 72, 16, 9)}<circle cx="56" cy="94" r="7" fill="#ff5fb8"/><circle cx="144" cy="94" r="7" fill="#ff5fb8"/>${mouth(100, 97, 14, 10)}` },
+  marlow: { accent: "#ffd166", svg: `
+    <circle class="glow" cx="158" cy="26" r="26" fill="#ffd166" opacity=".4"/><path d="M96 48 C100 8 140 2 156 22" fill="none" stroke="#51607a" stroke-width="6"/><circle cx="158" cy="27" r="10" fill="#fff3c4"/>
+    <path class="limb" d="M30 96 L4 74 L8 136 Z" fill="#51607a"/><path class="limb" d="M96 168 L78 194 L122 194 Z" fill="#51607a"/>
+    <ellipse cx="100" cy="112" rx="76" ry="66" fill="#3a4660"/><ellipse cx="100" cy="146" rx="50" ry="24" fill="#53627f"/>
+    ${eyes(80, 126, 88, 14)}<path d="M64 86 A16 16 0 0 1 96 86 Z M110 86 A16 16 0 0 1 142 86 Z" fill="#2c364b"/>
+    ${mouth(102, 130, 34, 14)}<path d="M70 134 l6 -15 6 15 M88 137 l6 -16 6 16 M106 137 l6 -16 6 16 M124 134 l6 -15 6 15" fill="#fff8e6"/>` },
+  tally: { accent: "#ff9f5a", svg: `
+    ${[20, 42, 64, 86, 114, 136, 158, 180].map((x, i) => `<path class="limb" d="M${100 + (x - 100) * .6} 122 Q${x} 140 ${x + (x < 100 ? -12 : 12)} ${176 + i % 2 * 12}" fill="none" stroke="${i % 2 ? "#ff9f5a" : "#e67e3c"}" stroke-width="17" stroke-linecap="round"/>`).join("")}
+    <path d="M100 14 C146 14 156 62 144 96 C138 124 62 124 56 96 C44 62 54 14 100 14 Z" fill="#ff9f5a"/>
+    <circle cx="124" cy="36" r="7" fill="#ffbf8f"/><circle cx="110" cy="26" r="4" fill="#ffbf8f"/>
+    ${eyes(80, 122, 74, 13)}<g fill="none" stroke="#2b3a55" stroke-width="5"><circle cx="80" cy="74" r="18"/><circle cx="122" cy="74" r="18"/><path d="M98 72 h6"/></g>${mouth(101, 107, 12, 8)}
+    <path d="M150 34 L176 8 L184 16 L158 42 L147 45 Z" fill="#ffd166"/><path d="M147 45 L150 34 L158 42 Z" fill="#2b3a55"/>` },
+};
+const $ = id => document.getElementById(id), stage = $("stage"), showSource = new URLSearchParams(location.search).has("source");
+let lastTs = null, cast = "", typing = null;
 
-  <script>
-    const stateUrl = "/state";
-    const bubble = document.getElementById("box");
-    const textEl = document.getElementById("text");
-    const thinkbar = document.getElementById("thinkbar");
-
-    let lastTs = 0;
-    let lastMode = "clear";
-    let typeTimer = null;
-    let dotsTimer = null;
-
-    async function poll() {
-      try {
-        const res = await fetch(stateUrl, { cache: "no-store" });
-        if (!res.ok) throw new Error("Bad response");
-        const data = await res.json();
-        if (!data || data.ts === lastTs) return;
-        lastTs = data.ts;
-        updateOverlay(data);
-      } catch (err) {
-        console.error("Overlay poll error:", err);
-      }
-    }
-
-    function updateOverlay({ mode, text, font_size }) {
-      const clean = (text || "").replace(/^['"]|['"]$/g, "").trim();
-      if (mode === "clear" || !clean) {
-        stopTypewriter();
-        stopDots();
-        textEl.textContent = "";
-        textEl.style.fontSize = "";
-        bubble.classList.remove("speak", "think");
-        bubble.classList.add("visible");
-        lastMode = "clear";
-        return;
-      }
-
-      bubble.classList.remove("speak", "think");
-      if (mode === "think") {
-        textEl.style.fontSize = "255px";
-        bubble.classList.add("think");
-        startDots();
-        textEl.textContent = "...";
-        lastMode = "think";
-      } else {
-      textEl.style.fontSize = `min(${(font_size || 36) + 10}px, 5vw)`;
-        bubble.classList.add("speak");
-        stopDots();
-        startTypewriter(clean);
-        lastMode = "speak";
-      }
-      bubble.classList.add("visible");
-    }
-
-    function startDots() {
-      stopTypewriter();
-      stopDots();
-      let dots = 0;
-      textEl.textContent = "...";
-      dotsTimer = setInterval(() => {
-        dots = (dots + 1) % 4;
-        textEl.textContent = ".".repeat(dots || 1);
-      }, 500);
-    }
-
-    function stopDots() {
-      if (dotsTimer) clearInterval(dotsTimer);
-      dotsTimer = null;
-    }
-
-    function startTypewriter(text) {
-      stopTypewriter();
-      const words = text.split(/\s+/).filter(Boolean);
-      if (!words.length) {
-        textEl.textContent = "";
-        return;
-      }
-      textEl.textContent = "";
-      let idx = 0;
-      typeTimer = setInterval(() => {
-        idx += 1;
-        textEl.textContent = words.slice(0, idx).join(" ");
-        if (idx >= words.length) {
-          stopTypewriter();
-        }
-      }, 320);
-    }
-
-    function stopTypewriter() {
-      if (typeTimer) clearInterval(typeTimer);
-      typeTimer = null;
-    }
-
-    setInterval(poll, 250);
-    poll();
-  </script>
+function draw(key) {
+  if (key === cast) return;
+  cast = CAST[key] ? key : "leviathan";
+  stage.style.setProperty("--accent", CAST[cast].accent);
+  $("actor").innerHTML = `<svg viewBox="0 0 200 200" role="img" aria-label="${cast}">${FX}<g class="body">${CAST[cast].svg}</g></svg>`;
+}
+function update({ mode, text, font_size, persona, source }) {
+  draw(persona);
+  clearInterval(typing);
+  stage.className = mode;
+  $("tag").textContent = showSource && mode === "speak" && source === "canned" ? "Canned line, no AI model" : "";
+  if (mode === "think") return $("text").innerHTML = '<i class="dot"></i><i class="dot"></i><i class="dot"></i>';
+  if (mode !== "speak") return;
+  $("bubble").style.fontSize = `clamp(17px, ${(font_size || 30) / 12}vw, ${(font_size || 30) + 10}px)`;
+  const words = text.trim().replace(/^["'](.*)["']$/s, "$1").split(/\s+/);
+  let shown = 1;
+  $("text").textContent = words[0];                       // reply text is only ever added as text
+  typing = setInterval(() => { $("text").textContent = words.slice(0, ++shown).join(" "); if (shown >= words.length) { clearInterval(typing); } }, 320);
+}
+async function poll() {
+  try {
+    const state = await (await fetch("/state", { cache: "no-store" })).json();
+    if (state.ts !== lastTs) { lastTs = state.ts; update(state); parent.postMessage(state, location.origin); }
+  } catch { /* the server is restarting; try again */ }
+  setTimeout(poll, 150);
+}
+poll();
+</script>
 </body>
 </html>

@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 import queue
 from io import BytesIO
-from typing import Optional
+from typing import Callable, Optional
 import wave
 
 logger = logging.getLogger(__name__)
@@ -18,10 +18,9 @@ def _require_modules():
         import sounddevice  # type: ignore
         import keyboard  # type: ignore
         import numpy  # type: ignore
-    except ImportError as exc:  # pragma: no cover - optional deps
+    except (ImportError, OSError) as exc:  # OSError: PortAudio, which sounddevice needs, is missing
         raise RuntimeError(
-            "Push-to-talk requires sounddevice, keyboard, and numpy. "
-            "Install with: pip install sounddevice keyboard numpy"
+            f"Push-to-talk isn't available ({exc}). Install with: pip install -r requirements.txt"
         ) from exc
     return sounddevice, keyboard, numpy
 
@@ -32,6 +31,7 @@ def record_push_to_talk(
     channels: int = 1,
     dtype: str = "int16",
     max_duration_sec: Optional[int] = 30,
+    on_start: Optional[Callable[[], None]] = None,
 ) -> bytes:
     """
     Hold the hotkey to record; releasing stops recording.
@@ -42,6 +42,8 @@ def record_push_to_talk(
     logger.info("Hold %s to record, release to stop. Ctrl+C to exit.", hotkey)
     keyboard.wait(hotkey)
     logger.info("Recording…")
+    if on_start:
+        on_start()
     q: queue.Queue = queue.Queue()
 
     def callback(indata, frames, time, status):
@@ -86,8 +88,7 @@ def _to_wav_bytes(audio, sample_rate: int, channels: int, dtype: str) -> bytes:
 def _dtype_width(dtype: str) -> int:
     widths = {
         "int16": 2,
-        "int32": 4,
-        "float32": 4,
+        "int32": 4,  # float32 is left out: a plain WAV header would play it as noise
     }
     if dtype not in widths:
         raise ValueError(f"Unsupported dtype for WAV: {dtype}")

@@ -3,6 +3,7 @@ Speech-to-text utilities: push-to-talk recording and OpenAI Whisper transcriptio
 """
 from __future__ import annotations
 
+import functools
 import glob
 import json
 import logging
@@ -13,13 +14,9 @@ from io import BytesIO
 from typing import Optional
 from urllib import error, request
 
-logger = logging.getLogger(__name__)
+from .listen import record_push_to_talk  # noqa: F401  (hardware modules load on first use)
 
-try:
-    from .listen import record_push_to_talk  # noqa: F401
-except Exception as exc:  # pragma: no cover - optional dependency
-    logger.debug("listen module unavailable: %s", exc)
-    record_push_to_talk = None  # type: ignore
+logger = logging.getLogger(__name__)
 
 OPENAI_WHISPER_URL = "https://api.openai.com/v1/audio/transcriptions"
 DEFAULT_WHISPER_MODEL = "whisper-1"
@@ -129,7 +126,7 @@ def transcribe_local_whisper(
     _ensure_ffmpeg_on_path()
     audio_path = _bytes_to_temp_wav(audio_bytes)
     try:
-        wmodel = whisper.load_model(chosen_model, device=device)
+        wmodel = _load_whisper(chosen_model, device)
         result = wmodel.transcribe(audio_path, language=language)
         return result.get("text", "")
     finally:
@@ -137,6 +134,14 @@ def transcribe_local_whisper(
             os.remove(audio_path)
         except Exception:
             pass
+
+
+@functools.lru_cache(maxsize=1)
+def _load_whisper(model: str, device: str):
+    """Loading takes seconds, so keep the model between utterances."""
+    import whisper  # type: ignore
+
+    return whisper.load_model(model, device=device)
 
 
 def _build_multipart_body(audio_bytes: bytes, boundary: str, model: str, language: Optional[str]) -> bytes:

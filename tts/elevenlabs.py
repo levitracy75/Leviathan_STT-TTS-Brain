@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,11 +55,14 @@ class ElevenLabsConfig:
             payload["voice_settings"]["speed"] = self.speed
         if self.style is not None:
             payload["voice_settings"]["style"] = self.style
-        if self.optimize_streaming_latency is not None:
-            payload["optimize_streaming_latency"] = self.optimize_streaming_latency
-        if self.output_format:
-            payload["output_format"] = self.output_format
         return payload
+
+    def query(self) -> str:
+        """The API reads these from the URL and not from the JSON body."""
+        params: Dict[str, object] = {"output_format": self.output_format}
+        if self.optimize_streaming_latency is not None:
+            params["optimize_streaming_latency"] = self.optimize_streaming_latency
+        return urllib.parse.urlencode(params)
 
 
 class ElevenLabsClient:
@@ -84,6 +88,7 @@ class ElevenLabsClient:
         endpoint = f"{API_BASE}/text-to-speech/{self.config.voice_id}"
         if stream:
             endpoint += "/stream"
+        endpoint += "?" + self.config.query()
         payload = json.dumps(self.config.as_payload(text)).encode("utf-8")
         headers = {
             "Content-Type": "application/json",
@@ -238,10 +243,6 @@ def _afplay_volume(volume: float | None) -> Optional[str]:
     return f"{normalized:.2f}"
 
 
-def _ffplay_available() -> bool:
-    return _ffplay_path() is not None
-
-
 def _write_temp_file(data: bytes) -> Optional[str]:
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=".mp3") as tmp:
@@ -295,8 +296,8 @@ def _auto_play_file(path: str, volume: float | None = None) -> bool:
         afplay_cmd.append(path)
         return _run_playback(afplay_cmd, "afplay")
 
-    # Linux/WSL fallbacks
-    for candidate in (["aplay", path], ["paplay", path]):
+    # Linux/WSL fallbacks. Not aplay: it plays an MP3 as raw noise.
+    for candidate in (["mpg123", "-q", path], ["paplay", path]):
         if shutil.which(candidate[0]):
             return _run_playback(candidate, candidate[0])
 
@@ -310,7 +311,7 @@ def _run_playback(cmd: list[str], label: str) -> bool:
             check=False,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=5,  # avoid hangs on broken players
+            timeout=120,  # longer than any reply; a short limit cut speech off and replayed it
         )
         if result.returncode == 0:
             return True
